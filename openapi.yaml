@@ -81,7 +81,7 @@ components:
       properties:
         id: {type: string, description: Stable. Built from the source's own product number.}
         name: {type: string}
-        price: {type: string, description: Decimal string, for example "89.00".}
+        price: {type: string, description: 'Decimal string, for example "89.00".'}
         currency: {type: string, description: ISO 4217 code.}
         in_stock: {type: boolean, nullable: true, description: Null means the value could not be read.}
         source_url: {type: string, format: uri}
