@@ -1,0 +1,104 @@
+openapi: 3.0.3
+info:
+  title: Sample dataset delivery API
+  version: "1.0"
+  description: Sample API for the article "How to Design an API That Delivers Scraped Datasets". In-memory data, three collection runs.
+servers:
+  - url: http://127.0.0.1:8791
+paths:
+  /v1/products:
+    get:
+      summary: Full fetch. Every page reads the dataset version pinned by the first request.
+      parameters:
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 1000, default: 100}}
+        - {name: cursor, in: query, schema: {type: string}, description: Signed cursor from next_cursor. Do not build or edit it.}
+        - {name: fields, in: query, schema: {type: string}, description: Comma-separated field names. id is always returned.}
+      responses:
+        "200":
+          description: One page of products
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, snapshot, next_cursor, changes_cursor]
+                properties:
+                  data: {type: array, items: {$ref: "#/components/schemas/Product"}}
+                  snapshot:
+                    type: object
+                    properties:
+                      dataset_version: {type: integer}
+                      committed_at: {type: string, format: date-time}
+                  next_cursor: {type: string, nullable: true, description: Null on the last page.}
+                  changes_cursor: {type: string, nullable: true, description: Set on the last page. Starts the change feed after this version.}
+        "400": {$ref: "#/components/responses/Error"}
+        "410": {$ref: "#/components/responses/Error"}
+  /v1/products/changes:
+    get:
+      summary: Change feed, ordered by the dataset version in which a record last changed, then by id. The first request of a sync pins through_version.
+      parameters:
+        - {name: cursor, in: query, schema: {type: string}, description: changes_cursor from a full fetch or next_cursor from this feed.}
+        - {name: updated_since, in: query, schema: {type: string, format: date-time}, description: Inclusive. For clients that cannot keep a cursor.}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 1000, default: 100}}
+        - {name: fields, in: query, schema: {type: string}}
+      responses:
+        "200":
+          description: One page of changes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, has_more, through_version, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      oneOf:
+                        - $ref: "#/components/schemas/ChangedProduct"
+                        - $ref: "#/components/schemas/Tombstone"
+                  has_more: {type: boolean}
+                  through_version: {type: integer}
+                  next_cursor: {type: string}
+        "400": {$ref: "#/components/responses/Error"}
+        "410": {$ref: "#/components/responses/Error"}
+components:
+  responses:
+    Error:
+      description: Error
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              error:
+                type: object
+                properties:
+                  code: {type: string, enum: [invalid_limit, invalid_cursor, missing_cursor, snapshot_expired, changes_expired, not_found]}
+                  message: {type: string}
+  schemas:
+    Product:
+      type: object
+      required: [id]
+      properties:
+        id: {type: string, description: Stable. Built from the source's own product number.}
+        name: {type: string}
+        price: {type: string, description: Decimal string, for example "89.00".}
+        currency: {type: string, description: ISO 4217 code.}
+        in_stock: {type: boolean, nullable: true, description: Null means the value could not be read.}
+        source_url: {type: string, format: uri}
+        collected_at: {type: string, format: date-time, description: When the source page was read. Moves on each run.}
+        updated_at: {type: string, format: date-time, description: Commit time of the run in which another field last changed.}
+        deleted_at: {type: string, format: date-time, nullable: true}
+    ChangedProduct:
+      allOf:
+        - $ref: "#/components/schemas/Product"
+        - type: object
+          properties:
+            deleted: {type: boolean, enum: [false]}
+    Tombstone:
+      type: object
+      required: [id, deleted, deleted_at, updated_at]
+      properties:
+        id: {type: string}
+        deleted: {type: boolean, enum: [true]}
+        deleted_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}

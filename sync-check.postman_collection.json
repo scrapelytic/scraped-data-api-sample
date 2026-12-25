@@ -1,0 +1,415 @@
+{
+ "info": {
+  "name": "Scraped dataset sync check",
+  "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+ },
+ "item": [
+  {
+   "name": "1 Full fetch, page 1",
+   "request": {
+    "method": "GET",
+    "header": [],
+    "url": {
+     "raw": "http://127.0.0.1:8791/v1/products?limit=2&fields=price",
+     "protocol": "http",
+     "host": [
+      "127",
+      "0",
+      "0",
+      "1"
+     ],
+     "port": "8791",
+     "path": [
+      "v1",
+      "products"
+     ],
+     "query": [
+      {
+       "key": "limit",
+       "value": "2"
+      },
+      {
+       "key": "fields",
+       "value": "price"
+      }
+     ]
+    }
+   },
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "const b = pm.response.json();",
+       "pm.test(\"page 1 reads dataset version 1\", () => pm.expect(b.snapshot.dataset_version).to.eql(1));",
+       "pm.environment.set(\"C1\", b.next_cursor);"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "2 Run 2 commits mid-fetch",
+   "request": {
+    "method": "POST",
+    "header": [],
+    "url": {
+     "raw": "http://127.0.0.1:8791/_demo/next-run",
+     "protocol": "http",
+     "host": [
+      "127",
+      "0",
+      "0",
+      "1"
+     ],
+     "port": "8791",
+     "path": [
+      "_demo",
+      "next-run"
+     ]
+    }
+   },
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"run 2 committed\", () => pm.expect(pm.response.json().dataset_version).to.eql(2));"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "3 Full fetch, page 2",
+   "request": {
+    "method": "GET",
+    "header": [],
+    "url": {
+     "raw": "http://127.0.0.1:8791/v1/products?limit=2&fields=price&cursor={{C1}}",
+     "protocol": "http",
+     "host": [
+      "127",
+      "0",
+      "0",
+      "1"
+     ],
+     "port": "8791",
+     "path": [
+      "v1",
+      "products"
+     ],
+     "query": [
+      {
+       "key": "limit",
+       "value": "2"
+      },
+      {
+       "key": "fields",
+       "value": "price"
+      },
+      {
+       "key": "cursor",
+       "value": "{{C1}}"
+      }
+     ]
+    }
+   },
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "const b = pm.response.json();",
+       "pm.test(\"page 2 still reads version 1\", () => pm.expect(b.snapshot.dataset_version).to.eql(1));",
+       "pm.test(\"prd_1003 keeps its run-1 price\", () => pm.expect(b.data.find(r => r.id === \"prd_1003\").price).to.eql(\"120.00\"));",
+       "pm.environment.set(\"C2\", b.next_cursor);"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "4 Full fetch, last page",
+   "request": {
+    "method": "GET",
+    "header": [],
+    "url": {
+     "raw": "http://127.0.0.1:8791/v1/products?limit=2&fields=price&cursor={{C2}}",
+     "protocol": "http",
+     "host": [
+      "127",
+      "0",
+      "0",
+      "1"
+     ],
+     "port": "8791",
+     "path": [
+      "v1",
+      "products"
+     ],
+     "query": [
+      {
+       "key": "limit",
+       "value": "2"
+      },
+      {
+       "key": "fields",
+       "value": "price"
+      },
+      {
+       "key": "cursor",
+       "value": "{{C2}}"
+      }
+     ]
+    }
+   },
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "const b = pm.response.json();",
+       "pm.test(\"last page has no next_cursor\", () => pm.expect(b.next_cursor).to.eql(null));",
+       "pm.environment.set(\"CH\", b.changes_cursor);"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "5 Change feed, page 1",
+   "request": {
+    "method": "GET",
+    "header": [],
+    "url": {
+     "raw": "http://127.0.0.1:8791/v1/products/changes?cursor={{CH}}&limit=2&fields=price,updated_at",
+     "protocol": "http",
+     "host": [
+      "127",
+      "0",
+      "0",
+      "1"
+     ],
+     "port": "8791",
+     "path": [
+      "v1",
+      "products",
+      "changes"
+     ],
+     "query": [
+      {
+       "key": "cursor",
+       "value": "{{CH}}"
+      },
+      {
+       "key": "limit",
+       "value": "2"
+      },
+      {
+       "key": "fields",
+       "value": "price,updated_at"
+      }
+     ]
+    }
+   },
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "const b = pm.response.json();",
+       "pm.test(\"prd_1004 arrives as a tombstone\", () => pm.expect(b.data.find(r => r.id === \"prd_1004\").deleted).to.eql(true));",
+       "pm.environment.set(\"TV\", b.through_version);",
+       "pm.environment.set(\"K1\", b.next_cursor);"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "6 Run 3 commits mid-feed",
+   "request": {
+    "method": "POST",
+    "header": [],
+    "url": {
+     "raw": "http://127.0.0.1:8791/_demo/next-run",
+     "protocol": "http",
+     "host": [
+      "127",
+      "0",
+      "0",
+      "1"
+     ],
+     "port": "8791",
+     "path": [
+      "_demo",
+      "next-run"
+     ]
+    }
+   },
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "pm.test(\"run 3 committed\", () => pm.expect(pm.response.json().dataset_version).to.eql(3));"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "7 Change feed, page 2",
+   "request": {
+    "method": "GET",
+    "header": [],
+    "url": {
+     "raw": "http://127.0.0.1:8791/v1/products/changes?cursor={{K1}}&limit=2&fields=price,updated_at",
+     "protocol": "http",
+     "host": [
+      "127",
+      "0",
+      "0",
+      "1"
+     ],
+     "port": "8791",
+     "path": [
+      "v1",
+      "products",
+      "changes"
+     ],
+     "query": [
+      {
+       "key": "cursor",
+       "value": "{{K1}}"
+      },
+      {
+       "key": "limit",
+       "value": "2"
+      },
+      {
+       "key": "fields",
+       "value": "price,updated_at"
+      }
+     ]
+    }
+   },
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "const b = pm.response.json();",
+       "pm.test(\"through_version stays fixed inside one sync\", () => pm.expect(b.through_version).to.eql(Number(pm.environment.get(\"TV\"))));",
+       "pm.test(\"prd_1006 is delivered\", () => pm.expect(b.data.map(r => r.id)).to.include(\"prd_1006\"));",
+       "pm.environment.set(\"K2\", b.next_cursor);"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "8 Next sync picks up run 3",
+   "request": {
+    "method": "GET",
+    "header": [],
+    "url": {
+     "raw": "http://127.0.0.1:8791/v1/products/changes?cursor={{K2}}&limit=2&fields=price,updated_at",
+     "protocol": "http",
+     "host": [
+      "127",
+      "0",
+      "0",
+      "1"
+     ],
+     "port": "8791",
+     "path": [
+      "v1",
+      "products",
+      "changes"
+     ],
+     "query": [
+      {
+       "key": "cursor",
+       "value": "{{K2}}"
+      },
+      {
+       "key": "limit",
+       "value": "2"
+      },
+      {
+       "key": "fields",
+       "value": "price,updated_at"
+      }
+     ]
+    }
+   },
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "const b = pm.response.json();",
+       "pm.test(\"next sync reads through version 3\", () => pm.expect(b.through_version).to.eql(3));",
+       "pm.test(\"prd_1001 shows its run-3 price\", () => pm.expect(b.data.find(r => r.id === \"prd_1001\").price).to.eql(\"85.00\"));"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "9 Time-based request with overlap",
+   "request": {
+    "method": "GET",
+    "header": [],
+    "url": {
+     "raw": "http://127.0.0.1:8791/v1/products/changes?updated_since=2026-12-21T20:55:00.000Z&fields=price,updated_at",
+     "protocol": "http",
+     "host": [
+      "127",
+      "0",
+      "0",
+      "1"
+     ],
+     "port": "8791",
+     "path": [
+      "v1",
+      "products",
+      "changes"
+     ],
+     "query": [
+      {
+       "key": "updated_since",
+       "value": "2026-12-21T20:55:00.000Z"
+      },
+      {
+       "key": "fields",
+       "value": "price,updated_at"
+      }
+     ]
+    }
+   },
+   "event": [
+    {
+     "listen": "test",
+     "script": {
+      "type": "text/javascript",
+      "exec": [
+       "const b = pm.response.json();",
+       "pm.test(\"overlap window returns prd_1001\", () => pm.expect(b.data.map(r => r.id)).to.include(\"prd_1001\"));"
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}
