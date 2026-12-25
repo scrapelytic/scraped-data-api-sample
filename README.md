@@ -36,3 +36,7 @@ To record the curl examples instead, stop the server and run `./run.sh`. It star
 The request times come from a server on the same machine, so they do not reflect real-world network or load conditions. The test checks the pass and fail results. In our runs with Apidog CLI 2.2.12, the summary's "Average Request Time" came out lower than the plain mean of the per-request times printed above it.
 
 The cursor signing key in `server.py` is a sample value. A real server keeps its key out of the code.
+
+## About
+
+Built by [Scrapelytic](https://scrapelytic.com), a web scraping and automation agency.
